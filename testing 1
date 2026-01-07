@@ -1,0 +1,50 @@
+const xrpl = require("xrpl")
+const express = require("express")
+
+const app = express()
+app.use(express.json())
+
+// Connect to XRPL Testnet
+const client = new xrpl.Client("wss://s.altnet.rippletest.net:51233")
+
+async function connectXRPL() {
+  await client.connect()
+  console.log("Connected to XRPL Testnet")
+}
+connectXRPL()
+
+// Create Wallet (Employer or Worker)
+app.get("/create-wallet", async (req, res) => {
+  const wallet = xrpl.Wallet.generate()
+  res.json({
+    address: wallet.classicAddress,
+    seed: wallet.seed
+  })
+})
+
+// Simulate RLUSD Payment (Salary)
+app.post("/pay-salary", async (req, res) => {
+  const { senderSeed, receiverAddress, amount } = req.body
+
+  const senderWallet = xrpl.Wallet.fromSeed(senderSeed)
+
+  const payment = {
+    TransactionType: "Payment",
+    Account: senderWallet.classicAddress,
+    Amount: xrpl.xrpToDrops(amount),
+    Destination: receiverAddress
+  }
+
+  const prepared = await client.autofill(payment)
+  const signed = senderWallet.sign(prepared)
+  const result = await client.submitAndWait(signed.tx_blob)
+
+  res.json({
+    status: "Salary Paid Successfully",
+    transaction: result.result.hash
+  })
+})
+
+app.listen(3000, () => {
+  console.log("TrustPay MVP running on port 3000")
+})
